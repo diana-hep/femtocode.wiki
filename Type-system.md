@@ -79,8 +79,24 @@ The Number kind describes numeric intervals. It has three concrete types:
 
 Each of these concrete types can be used as a starting point for parameterizing a numeric interval: `min` and `max` are both optional. Details of byte-representation, such as the number of bits to use, signed versus unsigned, little-endian versus big-endian, are all the responsibility of the backend, though the numeric range provides hints for setting these parameters. The extended reals is well-described by IEEE floating point numbers, which include bit-patterns for negative and positive infinity. This representation also has NAN or "not a number," but Femtocode does not allow this value. For the equivalent, consider `union(null, extended)`, which could raise compile-time errors if a missing value is passed into a function that requires no missing values.
 
+## String
 
+Python | JSON
+:----- | :---
+`string` | `"string"`, `{"type": "string"}`
+`string("unicode")` | `{"type": "string", "charset": "unicode"}`
+`string(fewest=5)` | `{"type": "string", "fewest": 5}`
+`string(most=10)` | `{"type": "string", "most": 10}`
+`string(alias="t")` | `{"type": "string", "alias": "t"}`
 
+**Attributes:**
+
+  * charset: either `"bytes"` or `"unicode"`, which are mutually exclusive; default is `"bytes"`
+  * fewest: minimum number of characters (individual bytes or unicode codepoints, depending on charset); default is `0`
+  * most: maximum number of characters; default is `almost(inf)`
+  * alias: name for reuse
+
+The String kind specifies raw byte arrays or Unicode strings. Note that `intersection(string("bytes"), string("unicode"))` is `impossible` (no commonality whatsoever). Fewest and most specify what string lengths are allowed, which can be important for functions that expect a string to be non-empty. Note that if fewest equals most _and the charset is `"bytes"`,_ then each string takes an equal amount of memory. If not, the lengths will need to be stored with the strings.
 
 
 
