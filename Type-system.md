@@ -19,7 +19,7 @@ Python | JSON
 
 **Attributes:**
 
-  * _(none)_
+  * alias: name for reuse
 
 The first kind is actually a placeholder for errors. Impossible is the "bottom type," the type which cannot be satisfied by any runtime values. In most languages, the bottom type is used to represent the return value of exceptions or infinite loops, but since Femtocode doesn't have these, impossible is used to signify a type error requiring user action.
 
@@ -34,7 +34,7 @@ Python | JSON
 
 **Attributes:**
 
-  * _(none)_
+  * alias: name for reuse
 
 The second kind also has marginal value: the null type has exactly one value at runtime: `None`. It is most useful when used in a union, such as `union(null, integer)` to indicate integers that might have a value or might be missing.
 
@@ -47,9 +47,37 @@ Python | JSON
 
 **Attributes:**
 
-  * _(none)_
+  * alias: name for reuse
 
-The third kind has two values at runtime: `True` and `False`. It is used in logical predicates and is completely distinct from integers. (That is, `0` is not the same thing as `False`, and `if 0` is a type error.)
+The boolean type has two values at runtime: `True` and `False`. It is used in logical predicates and is completely distinct from integers. (That is, `0` is not the same thing as `False`, and `if 0` is a type error.)
+
+## Number
+
+Python | JSON
+:----- | :---
+`integer` | `"integer"`, `{"type": "integer"}`
+`integer(0, 10)`, `integer(min=0, max=10)` | `{"type": "integer", "min": 0, "max": 10}`
+`integer(0, almost(inf))` | `{"type": "integer", "min": 0, "max": {"almost": "inf"}}`
+`real` | `"real"`, `{"type": "real"}`
+`real(0, almost(10))` | `{"type": "integer", "min": 0, "max": {"almost": 10}}`
+`extended` | `"extended"`, `{"type": "extended"}`
+`extended(0, inf)` | `"extended"`, `{"type": "extended", "min": 0, "max": "inf"}`
+`integer(alias="t")` | `{"type": "integer", "alias": "t"}`
+
+**Attributes:**
+
+  * min: the minimum possible value, may be a number or almost(number)
+  * max: the maximum possible value, may be a number or almost(number)
+  * whole: `True` for integers, `False` for floating point
+  * alias: name for reuse
+
+The Number kind describes numeric intervals. It has three concrete types:
+
+  * `integer`, which has `min=almost(-inf), max=almost(inf), whole=True`
+  * `real`, which has `min=almost(-inf), max=almost(inf), whole=False`
+  * `extended` for the "extended reals", which has `min=-inf, max=inf, whole=False`
+
+Each of these concrete types can be used as a starting point for parameterizing a numeric interval: `min` and `max` are both optional. Details of byte-representation, such as the number of bits to use, signed versus unsigned, little-endian versus big-endian, are all the responsibility of the backend, though the numeric range provides hints for setting these parameters. The extended reals is well-described by IEEE floating point numbers, which include bit-patterns for negative and positive infinity. This representation also has NAN or "not a number," but Femtocode does not allow this value. For the equivalent, consider `union(null, extended)`, which could raise compile-time errors if a missing value is passed into a function that requires no missing values.
 
 
 
