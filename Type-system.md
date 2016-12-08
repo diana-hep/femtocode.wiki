@@ -6,7 +6,7 @@ This type system applies to dataset fields, which are explicitly specified as pa
 
 In the Python implementation of Femtocode, types are called "schemas" to avoid a clash with Python's built-in "type" function. In fact, all Femtocode types are named to avoid clashes with Python built-ins. Since Femtocode is quoted within Python, Femtocode types are Python values and Femtocode kinds (types of types) are Python types.
 
-Femtocode types are specified by naming one of eight broad kinds of types. Some of these can be parameterized, some parameters are optional and others are required, and some parameters accept types, to make a tree of nested types. All types except unions can be labeled with a string alias, which can be used in place of the type. Aliases can be used to simplify type expressions, but they can also be used to construct recursive types (such as trees). If an alias is multiply defined, it is an error to make subsequent definitions differ.
+Femtocode types are specified by naming one of eight broad kinds of types. Some of these can be parameterized, some parameters are optional and others are required, and some parameters accept types, to make a tree of nested types. All types except unions can be labeled with a string alias, which can be used in place of the type (as a string `"t"` in Python or a `{"alias": "t"}` in JSON). Aliases can be used to simplify type expressions, but they can also be used to construct recursive types (such as trees). If an alias is multiply defined, it is an error to make subsequent definitions differ.
 
 Types may be thought of as sets; the set of all values that a variable might have at runtime. They have well defined (and implemented!) set operations: `union`, `intersection`, and `difference`.
 
@@ -97,6 +97,60 @@ Python | JSON
   * alias: name for reuse
 
 The String kind specifies raw byte arrays or Unicode strings. Note that `intersection(string("bytes"), string("unicode"))` is `impossible` (no commonality whatsoever). Fewest and most specify what string lengths are allowed, which can be important for functions that expect a string to be non-empty. Note that if fewest equals most _and the charset is `"bytes"`,_ then each string takes an equal amount of memory. If not, the lengths will need to be stored with the strings.
+
+## Collection
+
+Python | JSON
+:----- | :---
+`collection(integer)` | `{"type": "collection", "items": "integer"}`
+`collection(integer, fewest=5)` | `{"type": "collection", "items": "integer", "fewest": 5}`
+`collection(integer, most=10)` | `{"type": "collection", "items": "integer", "most": 10}`
+`collection(integer, ordered=True)` | `{"type": "collection", "items": "integer", "ordered": true}`
+`vector(integer, 3)` | `{"type": "vector", "items": "integer", "dimensions": [3]}`
+`matrix(integer, 2, 3)` | `{"type": "matrix", "items": "integer", "dimensions": [2, 3]}`
+`tensor(integer, 1, 2, 3)` | `{"type": "tensor", "items": "integer", "dimensions": [1, 2, 3]}`
+`collection(integer, alias="t")` | `{"type": "collection", "items": "integer", "alias": "t"}`
+
+**Attributes:**
+
+  * items: concrete type of the contained items; _(required)_
+  * fewest: minimum number of items; default is `0`
+  * most: maximum number of items; default is `almost(inf)`
+  * ordered: True if the collection has a natural ordering, False otherwise
+  * alias: name for reuse
+
+The Collection kind has no unparameterized types. You must specify an items type, which represents nested data. In the above examples, the Collections all contained integers, but this could be any type. Fewest and most work the same way as for Strings.
+
+There are three special constructors,
+
+   * `vector` for ordered collections of fixed size
+   * `matrix` for ordered collections of ordered collections of fixed size
+   * `tensor` for arbitrarily deep nestings of ordered collections
+
+For instance, `tensor(integer, 1, 2, 3)` is shorthand for
+
+`collection(collection(collection(integer, 3, 3, True), 2, 2, True), 1, 1, True)`
+
+## Record
+
+Python | JSON
+:----- | :---
+`record(one=integer, two=real, three=string)` | `{"type": "record", "fields": {"one": "integer", "two": "real", "three": "string"}}`
+`record("tree", left="tree", right="tree")` | `{"type": "record", "fields": {"left": {"alias": "tree"}, "right": {"alias": "tree"}}}`
+
+**Attributes:**
+
+  * alias: name for reuse; must be the first argument, if given
+  * fields: mapping from field names to concrete types, which are keyword arguments in Python; _(required)_
+
+Records are structures that have a fixed set of named, typed fields. Aliases can be used to create records that contain themselves, such as trees.
+
+The example above was simplified so that the JSON would be readable, but if a tree type directly contained the same tree type, the only value it could contain would be an infinite tree. A more realistic example is
+
+`record("tree", left=union(null, "tree"), right=union(null, "tree"))`
+
+which allows trees to have leaves that are `null`.
+
 
 
 
