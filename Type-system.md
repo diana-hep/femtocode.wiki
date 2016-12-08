@@ -8,12 +8,13 @@ In the Python implementation of Femtocode, types are called "schemas" to avoid a
 
 Femtocode types are specified by naming one of eight broad kinds of types. Some of these can be parameterized, some parameters are optional and others are required, and some parameters accept types, to make a tree of nested types. All types except unions can be labeled with a string alias, which can be used in place of the type. Aliases can be used to simplify type expressions, but they can also be used to construct recursive types (such as trees). If an alias is multiply defined, it is an error to make subsequent definitions differ.
 
+Types may be thought of as sets; the set of all values that a variable might have at runtime. They have well defined (and implemented!) set operations: `union`, `intersection`, and `difference`.
+
 ## Impossible
 
 Python | JSON
 :----- | :---
-`impossible` | `"impossible"`
-             | `{"type": "impossible"}`
+`impossible` | `"impossible"`, `{"type": "impossible"}`
 `impossible("t")` | `{"type": "impossible", "alias": "t"}`
 
 **Attributes:**
@@ -25,6 +26,31 @@ The first kind is actually a placeholder for errors. Impossible is the "bottom t
 I have no idea why you might want to make instances of this type. However, it is essential to the type-inference logic.
 
 ## Null
+
+Python | JSON
+:----- | :---
+`null` | `"null"`, `{"type": "null"}`
+`null("t")` | `{"type": "null", "alias": "t"}`
+
+**Attributes:**
+
+  * _(none)_
+
+The second kind also has marginal value: the null type has exactly one value at runtime: `None`. It is most useful when used in a union, such as `union(null, integer)` to indicate integers that might have a value or might be missing.
+
+## Boolean
+
+Python | JSON
+:----- | :---
+`boolean` | `"boolean"`, `{"type": "boolean"}`
+`boolean("t")` | `{"type": "boolean", "alias": "t"}`
+
+**Attributes:**
+
+  * _(none)_
+
+The third kind has two values at runtime: `True` and `False`. It is used in logical predicates and is completely distinct from integers. (That is, `0` is not the same thing as `False`, and `if 0` is a type error.)
+
 
 
 
