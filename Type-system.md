@@ -77,7 +77,9 @@ The Number kind describes numeric intervals. It has three concrete types:
   * `real`, which has `min=almost(-inf), max=almost(inf), whole=False`
   * `extended` for the "extended reals", which has `min=-inf, max=inf, whole=False`
 
-Each of these concrete types can be used as a starting point for parameterizing a numeric interval: `min` and `max` are both optional. Details of byte-representation, such as the number of bits to use, signed versus unsigned, little-endian versus big-endian, are all the responsibility of the backend, though the numeric range provides hints for setting these parameters. The extended reals is well-described by IEEE floating point numbers, which include bit-patterns for negative and positive infinity. This representation also has NAN or "not a number," but Femtocode does not allow this value. For the equivalent, consider `union(null, extended)`, which could raise compile-time errors if a missing value is passed into a function that requires no missing values.
+Each of these concrete types can be used as a starting point for parameterizing a numeric interval: `min` and `max` are both optional. If either of these endpoints is a number, it is a closed endpoint; if it is almost(number), it is an open endpoint. Endpoints like almost(inf) include all finite numbers; inf includes infinity as well.
+
+Details of byte-representation, such as the number of bits to use, signed versus unsigned, little-endian versus big-endian, are all the responsibility of the backend, though the numeric range provides hints for setting these parameters. The extended reals is well-described by IEEE floating point numbers, which include bit-patterns for negative and positive infinity. This representation also has NAN or "not a number," but Femtocode does not allow this value. For the equivalent, consider `union(null, extended)`, which could raise compile-time errors if a missing value is passed into a function that requires no missing values.
 
 ## String
 
@@ -143,7 +145,7 @@ Python | JSON
   * alias: name for reuse; must be the first argument, if given
   * fields: mapping from field names to concrete types, which are keyword arguments in Python; _(required)_
 
-Records are structures that have a fixed set of named, typed fields. Aliases can be used to create records that contain themselves, such as trees.
+Records are structures that have a fixed set of named, typed fields. (Records are often called "product types" because they represent the cartesian product of their field types.) Aliases can be used to create records that contain themselves, such as trees.
 
 The example above was simplified so that the JSON would be readable, but if a tree type directly contained the same tree type, the only value it could contain would be an infinite tree. A more realistic example is
 
@@ -151,6 +153,21 @@ The example above was simplified so that the JSON would be readable, but if a tr
 
 which allows trees to have leaves that are `null`.
 
+## Union
 
+Python | JSON
+:----- | :---
+`union(null, string)` | `{"type": "union", "possibilities": ["null", "string"]}`
+`union(real(max=almost(0)), real(min=almost(0)))` | `{"type": "union", "possibilities": [{"type": "real", "max": {"almost": 0}}, {"type": "real", "min": {"almost": 0}}]}`
 
+**Attributes:**
 
+   * possibilities: list of possible types, which are given inline in Python; _(required)_
+
+A variable has union type if its value can be one (and only one) of the possibilities. (Unions are often called "sum types" because they can be represented by a sum in the algebra in which records are the products.) Union types cannot be aliased.
+
+The `union` constructor (in both Python and JSON) do not necessarily create an object of union type. If numerical intervals can be combined, they will be, and the result will be a single numerical interval. Also, unions cannot be nested, as the nesting level would simply be flattened anyway. The `union` constructor is actually a set-operation function, similar to `intersection` and `difference` (for which there are no JSON equivalents). The example above represents the real number line excluding zero. If either endpoint had been `0` (closed) rather than `almost(0)` (open), the result would simply be `real`.
+
+Unions can also be used to specify class inheritance, in the object-oriented sense. An abstract class would be represented as the union of all of its concrete subclasses. However, unions are more general than class inheritance.
+
+The backend representation of a union must be "tagged": both the type and value must be specified. The tag can typically be a small integer, or even the high bits of an 64-bit index. If null is included among the possibilities, data need not be allocated for its `None` values.
