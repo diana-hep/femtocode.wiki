@@ -10,4 +10,23 @@ Femtocode types are specified by naming one of eight broad kinds of types. Some 
 
 ## Impossible
 
+Python | JSON
+:----- | :---
+`impossible` | `"impossible"`
+             | `{"type": "impossible"}`
+`impossible("t")` | `{"type": "impossible", "alias": "t"}`
+
+**Attributes:**
+
+  * _(none)_
+
+The first kind is actually a placeholder for errors. Impossible is the "bottom type," the type which cannot be satisfied by any runtime values. In most languages, the bottom type is used to represent the return value of exceptions or infinite loops, but since Femtocode doesn't have these, impossible is used to signify a type error requiring user action.
+
+I have no idea why you might want to make instances of this type. However, it is essential to the type-inference logic.
+
+## Null
+
+
+
+
 
