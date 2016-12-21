@@ -57,6 +57,8 @@ class Column(object):
     def __init__(self, name, schema):
         self.name = name
         self.schema = schema
+        self.data = []     # the actual data, just for testing
+        self.pointer = 0   # index into that list
         
     def __repr__(self):
         return "Column({0}, {1})".format(self.name, self.schema)
@@ -211,3 +213,206 @@ def assemble(schema, columns, name):
         raise Exception("unexpected type: {0} {1}".format(type(schema), schema))
 ```
 
+# Shred/assemble examples
+
+```
+1. Schema: real
+Input: [1.1, 2.2, 3.3, 4.4, 5.5]
+Columns:
+    "root": [1.1, 2.2, 3.3, 4.4, 5.5]
+
+-------------------------------------------------------------
+
+2. Schema: collection(real)
+Input: [[], [1.1], [2.2, 3.3], []]
+Columns:
+    "root": [1.1, 2.2, 3.3]
+    "root@size": [0, 1, 2, 0]
+
+-------------------------------------------------------------
+
+3. Schema: collection(collection(real))
+Input: [[], [[1.1]], [[], [2.2, 3.3]]]
+Columns:
+    "root": [1.1, 2.2, 3.3]
+    "root@size": [0, 1, 1, 2, 0, 2]
+
+-------------------------------------------------------------
+
+4. Schema:
+record(
+  a=real,
+  b=real
+  )
+Input: [rec1(a=1.1, b=2.2), rec1(a=3.3, b=4.4)]
+Columns:
+    "root.a": [1.1, 3.3]
+    "root.b": [2.2, 4.4]
+
+-------------------------------------------------------------
+
+5. Schema:
+collection(
+  record(
+    a=real,
+    b=real
+    )
+  )
+Input: [[], [rec1(a=1.1, b=2.2), rec1(a=3.3, b=4.4)]]
+Columns:
+    "root.a": [1.1, 3.3]
+    "root.a@size": [0, 2]
+    "root.b": [2.2, 4.4]
+    "root.b@size": [0, 2]
+
+-------------------------------------------------------------
+
+6. Schema:
+record(
+  x=real,
+  y=collection(
+    record(
+      a=real,
+      b=collection(
+        real
+        )
+      )
+    )
+  )
+Input: [rec1(x=1, y=[rec2(a=2, b=[3, 4]), rec2(a=5, b=[])]), rec1(x=6, y=[rec2(a=9, b=[10, 11])])]
+Columns:
+    "root.x": [1, 6]
+    "root.y.a": [2, 5, 9]
+    "root.y.a@size": [2, 1]
+    "root.y.b": [3, 4, 10, 11]
+    "root.y.b@size": [2, 2, 0, 1, 2]
+
+-------------------------------------------------------------
+
+7. Schema:
+record("rec1",
+  a=real,
+  b=collection(
+    "rec1"
+    )
+  )
+Input: [rec1(a=1.1, b=[]), rec1(a=2.2, b=[rec1(a=3.3, b=[])])]
+Columns:
+    "root": [rec1(a=1.1, b=[]), rec1(a=2.2, b=[rec1(a=3.3, b=[])])]
+```
+
+# Explode algorithms
+
+Data at the same depth level (each one per event, one per track, etc.) can be operated on without reference to their size arrays (if they even have any). Before combining data at different levels of depth in a multiple-argument function, all arguments need to be brought up to the current level of depth.
+
+## Explode case 1: data has no size array
+
+This brings `data` with no size array (one per event) up to the level of some `modelsize` array, putting the output in `out`. After calling this function, `out` should be used in conjunction with `modelsize` and it has depth `modeldepth`.
+
+Here's a Femtocode example of a situation where `x` needs to be brought up to the level of `y`:
+
+```scala
+x = event_level_value();
+ys.map(y => y + x)
+```
+
+```python
+def explode(modeldepth, modelsize, data, out):
+    countdown = [None] * modeldepth
+    cdi = 0
+    datai = 0
+    outi = 0
+    for ms in modelsize:
+        countdown[cdi] = ms
+        if cdi == modeldepth - 1:
+            while countdown[cdi] != 0:
+                out[outi] = data[datai]
+                outi += 1
+                countdown[cdi] -= 1
+            cdi -= 1
+        if countdown[cdi] != 0:
+            countdown[cdi] -= 1
+        else:
+            while cdi != -1 and countdown[cdi] == 0:
+                cdi -= 1
+        if cdi == -1:
+            datai += 1
+        cdi += 1
+```
+
+## Explode case 2: data has a size array, but is not an ancestor of this level
+
+Here's a Femtocode example of a situation where `x` needs to be brought up to the level of `y`:
+
+```scala
+xs = event_level_collection();
+ys.map(y => xs.map(x => x + y))
+```
+
+"In" has its own depth and size, which is brought up to the model by setting in's hierarchy on top of model's. That is, if model is a `collection(X)` and in is `collection(real)`, out is a `collection(collection(real))`. This function overwrites `outsize` and `outdata`. In Python, we do this by `list.append` and `list.extend`, but in a real situation with C, we'd have to run the function twice: first to get the lengths of `outsize` and `outdata`, then to fill them.
+
+```python
+def explode(modeldepth, modelsize, indepth, insize, indata, outsize, outdata):
+    mocountdown = [0] * modeldepth
+    mocdi = 0
+    incountdown = [0] * indepth
+    incdi = 0
+    insizebeg = 0
+    insizeend = 0
+    indatabeg = 0
+    indataend = 0
+    for ms in modelsize:
+        if mocdi == 0 and mocountdown[mocdi] == 0:
+            insizebeg = insizeend
+            indatabeg = indataend
+            while True:
+                incountdown[incdi] = insize[insizeend]
+                insizeend += 1
+                if incdi == indepth - 1:
+                    if incountdown[incdi] != 0:
+                        indataend += incountdown[incdi]
+                        incountdown[incdi] = 0
+                    incdi -= 1
+                if incountdown[incdi] != 0:
+                    incountdown[incdi] -= 1
+                else:
+                    while incdi != -1 and incountdown[incdi] == 0:
+                        incdi -= 1
+                incdi += 1
+                if incdi == 0 and incountdown[incdi] == 0:
+                    break
+
+        mocountdown[mocdi] = ms
+        outsize.append(ms)
+        if mocdi == modeldepth - 1:
+            while mocountdown[mocdi] != 0:
+                outsize.extend(insize[insizebeg:insizeend])
+                outdata.extend(indata[indatabeg:indataend])
+                mocountdown[mocdi] -= 1
+        if mocountdown[mocdi] != 0:
+            mocountdown[mocdi] -= 1
+        else:
+            while mocdi != -1 and mocountdown[mocdi] == 0:
+                mocdi -= 1
+        mocdi += 1
+```
+
+## Explode case 3: data has a size array, and is an ancestor of this level
+
+Here's a Femtocode example of a situation where `x` needs to be brought up to the level of `y`:
+
+```scala
+xss.map(xs => ys = xs.map(x => x*2); xs.map(x => ys.map(y => x + y)))
+```
+
+**TBD**
+
+_Is this even a distinct case from case 2?_
+
+_Are there any other cases? I don't think so._
+
+# Reduce algorithms
+
+For rolling up a size array to one of less depth or no size array at all. Examples below will be for `sum`, but a similar algorithm would apply for every reducer, including `max`, `min`, etc.
+
+**TBD**
